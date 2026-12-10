@@ -1,124 +1,239 @@
+# GNU Nano 9.1 for Android (Bionic libc)
 
-          GNU nano -- a simple editor, inspired by Pico
+This repository contains the source code and build configuration for cross-compiling GNU Nano 9.1 for Android using the Android NDK.
 
-Purpose
+The build is performed on a Linux host. The resulting executable is intended for Android devices and command-line environments based on Bionic libc.
 
-    Nano is a small and simple text editor for use on the terminal.
-    It copied the interface and key bindings of the Pico editor but
-    added several missing features: undo/redo, syntax highlighting,
-    line numbers, softwrapping, multiple buffers, selecting text by
-    holding Shift, search-and-replace with regular expressions, and
-    several other conveniences.
+## Requirements
 
-Appearance
+- Linux x86_64
+- GNU Make
+- GCC
+- Android NDK with LLVM Toolchain
+- GNU Nano 9.1 source code
+- ncurses 6.6 compiled for Android (Bionic libc)
 
-    In rough ASCII graphics, this is what nano's screen looks like:
+Related dependency:
 
-   ____________________________________________________________________
-  |  GNU nano 9.1                  filename                  Modified  |
-   --------------------------------------------------------------------
-  | This is the text window, displaying the contents of a 'buffer',    |
-  | the contents of the file you are editing.                          |
-  |                                                                    |
-  | The top row of the screen is the 'title bar'; it shows nano's      |
-  | version, the name of the file, and whether you modified it.        |
-  | The two bottom rows display the most important shortcuts; in       |
-  | those lines ^ means Ctrl.  The third row from the bottom shows     |
-  | some feedback message, or gets replaced with a prompt bar when     |
-  | you tell nano to do something that requires extra input.           |
-  |                                                                    |
-   --------------------------------------------------------------------
-  |                       [ Some status message ]                      |
-  |^G Help       ^O Write Out  ^F Where Is   ^K Cut        ^T Execute  |
-  |^X Exit       ^R Read File  ^\ Replace    ^U Paste      ^J Justify  |
-   --------------------------------------------------------------------
+[**ncurses-6.6-for-Bionic-libc**](https://github.com/cvn100sp/ncurses-6.6-for-Bionic-libc)
 
-Origin
+## 1. Configure the Android NDK
 
-    The nano project was started in 1999 because of a few "problems"
-    with the wonderfully easy-to-use and friendly Pico text editor.
+```bash
+export NDK="$HOME/Android/Sdk/ndk/29.0.14206865"
+export TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
 
-    First and foremost was its license: the Pine suite does not use
-    the GPL, and (before using the Apache License) it had unclear
-    restrictions on redistribution.  Because of this, Pine and Pico
-    were not included in many GNU/Linux distributions.  Furthermore,
-    some features (like go-to-line-number or search-and-replace) were
-    unavailable for a long time or require a command-line flag.  Yuck.
+export CC="$TOOLCHAIN/bin/armv7a-linux-androideabi29-clang"
+export STRIP="$TOOLCHAIN/bin/llvm-strip"
+```
 
-    Nano aimed to solve these problems by: 1) being truly free software
-    by using the GPL, 2) emulating the functionality of Pico as closely
-    as is reasonable, and 3) including extra functionality by default.
+## 2. Configure ncurses
 
-    Nowadays, nano wants to be a generally useful editor with sensible
-    defaults (linewise scrolling, no automatic line breaking).
+GNU Nano uses ncurses for terminal input and output.
 
-    The nano editor is an official GNU package.  For more information
-    on GNU and the Free Software Foundation, see https://www.gnu.org/.
+This build requires the wide-character version of ncurses (`ncursesw`), compiled for the same Android target architecture.
 
-License
+Set the path to the ncurses installation directory:
 
-    Nano's code and documentation are covered by the GPL version 3 or
-    (at your option) any later version, except for two functions that
-    were copied from busybox which are under a BSD license.  Nano's
-    documentation is additionally covered by the GNU Free Documentation
-    License version 1.2 or (at your option) any later version.  See the
-    files COPYING and COPYING.DOC for the full text of these licenses.
+```bash
+export NCURSES_PREFIX="$HOME/Android/ncurses-6.6"
+```
 
-    When in any file of this package a copyright notice mentions a
-    year range (such as 1999-2011), it is a shorthand for a list of
-    all the years in that interval.
+The directory should contain the following structure:
 
-How to compile and install nano
+```text
+ncurses-6.6/
+├── include/
+│   ├── ncurses.h
+│   └── ...
+└── lib/
+    ├── libncursesw.so
+    └── ...
+```
 
-    Download the latest nano source tarball, and then:
+Set the include and library search paths:
 
-        tar -xvf nano-x.y.tar.gz
-        cd nano-x.y
-        ./configure
-        make
-        make install
+```bash
+export CPPFLAGS="-I$NCURSES_PREFIX/include"
+export LDFLAGS="-L$NCURSES_PREFIX/lib"
+```
 
-    You will need the header files of ncurses installed for ./configure
-    to succeed -- get them from libncurses-dev (Debian) or ncurses-devel
-    (Fedora) or a similarly named package.  Use --prefix with ./configure
-    to override the default installation directory of /usr/local.  And
-    use --sysconfdir=/etc when you want your self-compiled nano to read
-    the /etc/nanorc file.
+The paths can be verified using:
 
-    After installation you may want to copy the doc/sample.nanorc file
-    to your home directory, rename it to ".nanorc", and then edit it
-    according to your taste.
+```bash
+find "$NCURSES_PREFIX" -name 'ncurses.h'
+find "$NCURSES_PREFIX" -name 'libncursesw.so*' -o -name 'libncursesw.a'
+```
 
-Web Page
+Make sure that the ncurses headers and libraries were compiled for Android using the same target architecture and a compatible API level.
 
-    https://nano-editor.org/
+Do not use ncurses libraries compiled for the Linux host.
 
-Mailing Lists
+## 3. Prepare the Nano Source Code
 
-    There are three nano-related mailing-lists.
+Navigate to the repository directory:
 
-    * <info-nano@gnu.org> is a very low traffic list used to announce
-      new nano versions or other important info about the project.
+```bash
+cd nano-9.1-Bionic
+```
 
-    * <help-nano@gnu.org> is for those seeking to get help without
-      wanting to hear about the technical details of its development.
+Clean previous configuration files if necessary:
 
-    * <nano-devel@gnu.org> is the list used by the people that make nano
-      and a general development discussion list, with moderate traffic.
+```bash
+make distclean
+```
 
-    To subscribe, send email to <name>-request@gnu.org with a subject
-    of "subscribe", where <name> is the list you want to subscribe to.
+## 4. Configure Nano for Android
 
-    The archives of the development and help mailing lists are here:
+Run the Autoconf configuration script:
 
-        https://lists.gnu.org/archive/html/nano-devel/
-        https://lists.gnu.org/archive/html/help-nano/
+```bash
+./configure \
+    --host=armv7a-linux-androideabi29 \
+    --disable-nls \
+    --enable-utf8 \
+    --disable-libmagic \
+    CC="$CC" \
+    CFLAGS="-Oz -flto -fno-unwind-tables -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections -fno-ident" \
+    CPPFLAGS="$CPPFLAGS" \
+    LDFLAGS="$LDFLAGS -Wl,-s -Wl,--gc-sections -Wl,--build-id=none -Wl,--no-eh-frame-hdr -Wl,--as-needed -flto" \
+    LIBS="-lncursesw" \
+    gl_cv_func_strcasecmp_works=yes
+```
 
-Bug Reports
+### Configure options
 
-    If you find a bug, please file a detailed description of the problem
-    on nano's issue tracker: https://savannah.gnu.org/bugs/?group=nano
-    (you will need an account to be able to do so), or send an email
-    to the nano-devel list (no need to subscribe, but mention it if
-    you want to be CC'ed on an answer).
+| Option | Description |
+|---|---|
+| `--host` | Specifies the Android target platform |
+| `--disable-nls` | Disables Native Language Support |
+| `--enable-utf8` | Enables UTF-8 support |
+| `--disable-libmagic` | Disables libmagic integration |
+| `CC` | Specifies the Android NDK compiler |
+| `CFLAGS` | Sets compiler optimization flags |
+| `CPPFLAGS` | Specifies the ncurses header directory |
+| `LDFLAGS` | Specifies the ncurses library directory and linker options |
+| `LIBS` | Links the ncurses wide-character library |
+| `gl_cv_func_strcasecmp_works=yes` | Supplies a cross-compilation cache result |
 
+### Compiler optimization
+
+| Flag | Purpose |
+|---|---|
+| `-Oz` | Optimizes for minimum executable size |
+| `-flto` | Enables Link-Time Optimization |
+| `-ffunction-sections` | Places functions into separate sections |
+| `-fdata-sections` | Places data into separate sections |
+| `-fno-unwind-tables` | Disables unwind table generation |
+| `-fno-asynchronous-unwind-tables` | Disables asynchronous unwind tables |
+| `-fno-ident` | Prevents compiler identification information from being emitted |
+
+### Linker options
+
+| Flag | Purpose |
+|---|---|
+| `-L$NCURSES_PREFIX/lib` | Adds the ncurses library directory |
+| `-lncursesw` | Links ncurses wide-character support |
+| `-Wl,-s` | Strips symbol information |
+| `-Wl,--gc-sections` | Removes unused sections |
+| `-Wl,--build-id=none` | Disables build ID generation |
+| `-Wl,--no-eh-frame-hdr` | Disables the EH frame header |
+| `-Wl,--as-needed` | Links shared libraries only when needed |
+
+## 5. Build Nano
+
+```bash
+make -j$(nproc)
+```
+
+The resulting executable is:
+
+```text
+src/nano
+```
+
+## 6. Verify the Executable
+
+Check the generated file:
+
+```bash
+file src/nano
+```
+
+Inspect the ELF header:
+
+```bash
+"$TOOLCHAIN/bin/llvm-readelf" -h src/nano
+```
+
+Inspect dynamic dependencies:
+
+```bash
+"$TOOLCHAIN/bin/llvm-readelf" -d src/nano
+```
+
+Check linked libraries:
+
+```bash
+"$TOOLCHAIN/bin/llvm-readelf" -d src/nano | grep NEEDED
+```
+
+## 7. Install Nano
+
+Install into a separate directory:
+
+```bash
+make DESTDIR="$PWD/android-install" install
+```
+
+Alternatively, copy the executable manually:
+
+```bash
+mkdir -p android-install/usr/bin
+cp src/nano android-install/usr/bin/nano
+```
+
+## 8. Deploy to Android
+
+Copy the executable to an Android device:
+
+```bash
+adb push src/nano /data/local/tmp/nano
+```
+
+Grant execution permissions:
+
+```bash
+adb shell chmod 755 /data/local/tmp/nano
+```
+
+Run Nano:
+
+```bash
+adb shell /data/local/tmp/nano
+```
+
+If ncurses is dynamically linked, make sure its shared library is available on the device.
+
+## Notes
+
+- The build host is Linux x86_64.
+- The target platform is Android ARMv7 (32-bit).
+- The target C library is Bionic.
+- The Android NDK provides the Clang cross-compiler.
+- ncurses must be compiled for the same target architecture.
+- The wide-character ncurses library is required for UTF-8 terminal support.
+- Do not reuse object files from builds targeting other platforms.
+- `config.log` contains configuration diagnostics.
+- `config.h` and `Makefile` are generated according to the selected configuration.
+
+## License
+
+GNU Nano is distributed under the GNU General Public License version 3 or (at your option) any later version, with certain exceptions documented in the source distribution.
+
+See the `COPYING` and `COPYING.DOC` files for license information.
+
+## Related Projects
+
+- [GNU Nano](https://www.nano-editor.org/)
+- [ncurses 6.6 for Android (Bionic libc)](https://github.com/cvn100sp/ncurses-6.6-for-Bionic-libc)
